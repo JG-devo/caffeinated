@@ -12,7 +12,8 @@
 ---
 
 No Electron, no background bloat — just IOKit power assertions and a bit of SwiftUI.
-Click the menu bar icon and flip the switch. The icon **is** the indicator:
+**Left-click** the menu bar icon to start/stop keep-awake; **right-click** (or
+control-click) to open the menu. The icon **is** the indicator:
 
 - ○ **empty circle** — your Mac sleeps normally.
 - ◉ **blinking dot** — keep-awake is on.
@@ -29,7 +30,7 @@ Click the menu bar icon and flip the switch. The icon **is** the indicator:
 | **On battery** | Auto-off rule: *Never*, *Below 20%*, or *On battery* (the moment you unplug). |
 | **While an app runs** | Keep awake while a chosen app is running; release when it quits — robust even for multi-process apps like WhatsApp. |
 | **Launch at login** | Start automatically when you log in. |
-| **Notify on auto-off** | A notification when a timer/bedtime/battery rule switches it off. |
+| **Notifications** | Toast when you turn keep-awake on/off, and when a timer/bedtime/battery rule switches it off. |
 | **Stats** | Live "active for" / "switches off in" countdowns, today's total + session count, and a 7-day bar chart of awake time. |
 
 ## Install
@@ -44,7 +45,8 @@ Clone the repo, then from its root:
 
 This compiles a release build, generates the app icon, installs
 `Caffeinated.app` to `/Applications`, and launches it. Look for the indicator at
-the top-right of your menu bar. To quit: open the menu and choose **Quit** (or ⌘Q).
+the top-right of your menu bar. To quit: right-click to open the menu and choose
+**Quit** (or ⌘Q).
 
 For development, `swift run` runs it unbundled — the hotkey and keep-awake work, but
 launch-at-login, notifications, and the app icon need the installed bundle.
@@ -97,13 +99,14 @@ Info.plist                     # bundle metadata; LSUIElement hides the dock ico
 build-app.sh                   # build -> install to /Applications -> launch
 Tools/                         # make-icon.swift (app icon), running-apps.swift (debug)
 Sources/CaffeinatedKit/        # pure, dependency-free decision logic (unit tested)
-Sources/Caffeinated/           # the app: MenuBarExtra UI + system integration
+Sources/Caffeinated/           # the app: NSStatusItem menu bar UI + system integration
+  CaffeinatedApp.swift         #   AppDelegate: status item, click routing, popover
   KeepAwake.swift              #   IOKit power assertions
   PowerMonitor.swift           #   battery / AC power-source watching
   AppWatcher.swift             #   NSWorkspace app launch/quit watching
-  Notifier.swift               #   local auto-off notifications
+  Notifier.swift               #   local notifications (toggle + auto-off toasts)
   CaffeineController.swift      #   all state + behaviour (@MainActor @Observable)
-  CaffeineMenu.swift           #   the dropdown UI
+  CaffeineMenu.swift           #   the dropdown UI (hosted in the popover)
 Tests/CaffeinatedKitTests/     # XCTest unit tests
 Tests/e2e/run.sh               # end-to-end test driving real apps
 ```

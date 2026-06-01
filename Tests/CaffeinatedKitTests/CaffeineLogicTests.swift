@@ -258,4 +258,38 @@ final class CaffeineLogicTests: XCTestCase {
         XCTAssertEqual(result.first { cal.isDate($0.dayStart, inSameDayAs: date(2026, 5, 28)) }?.seconds, 1800)
         XCTAssertEqual(result.first { cal.isDate($0.dayStart, inSameDayAs: date(2026, 5, 29)) }?.seconds, 0)
     }
+
+    // MARK: - manualToggleToast
+
+    func testManualToggleToastTurnedOnIndefinite() {
+        let toast = CaffeineLogic.manualToggleToast(wasActive: false, isActive: true, autoOffDate: nil)
+        XCTAssertEqual(toast?.title, "Caffeinated on")
+        XCTAssertEqual(toast?.body, "Your Mac will stay awake.")
+    }
+
+    func testManualToggleToastTurnedOnTimedMentionsAutoOff() {
+        let toast = CaffeineLogic.manualToggleToast(wasActive: false, isActive: true, autoOffDate: date(2026, 5, 30, 23, 0))
+        XCTAssertEqual(toast?.title, "Caffeinated on")
+        XCTAssertEqual(toast?.body.hasPrefix("Awake until"), true)
+    }
+
+    func testManualToggleToastTurnedOff() {
+        let toast = CaffeineLogic.manualToggleToast(wasActive: true, isActive: false, autoOffDate: nil)
+        XCTAssertEqual(toast?.title, "Caffeinated off")
+        XCTAssertEqual(toast?.body, "Your Mac can sleep again.")
+    }
+
+    func testManualToggleToastNoOpWhenStaysOff() {
+        XCTAssertNil(CaffeineLogic.manualToggleToast(wasActive: false, isActive: false, autoOffDate: nil))
+    }
+
+    func testManualToggleToastNoOpWhenStaysOn() {
+        XCTAssertNil(CaffeineLogic.manualToggleToast(wasActive: true, isActive: true, autoOffDate: nil))
+    }
+
+    func testManualToggleToastSilentWhenManualOnVetoed() {
+        // Asked to turn on but ended up off (battery veto): the auto-off path owns
+        // that notification, so this must stay silent to avoid a duplicate toast.
+        XCTAssertNil(CaffeineLogic.manualToggleToast(wasActive: false, isActive: false, autoOffDate: nil))
+    }
 }

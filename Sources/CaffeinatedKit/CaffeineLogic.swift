@@ -105,6 +105,30 @@ public enum CaffeineLogic {
         }
     }
 
+    /// The toast for a user-initiated keep-awake toggle (icon click, header
+    /// switch, or hotkey), or nil when nothing should be posted. Returns nil for a
+    /// no-op (state unchanged) and — crucially — for a manual-on that was vetoed
+    /// (asked on but ended off), since the battery/auto-off path owns that toast.
+    public static func manualToggleToast(
+        wasActive: Bool,
+        isActive: Bool,
+        autoOffDate: Date?
+    ) -> (title: String, body: String)? {
+        if isActive, !wasActive {
+            let body: String
+            if let off = autoOffDate {
+                body = "Awake until \(off.formatted(date: .omitted, time: .shortened))."
+            } else {
+                body = "Your Mac will stay awake."
+            }
+            return ("Caffeinated on", body)
+        }
+        if !isActive, wasActive {
+            return ("Caffeinated off", "Your Mac can sleep again.")
+        }
+        return nil
+    }
+
     /// The next time today/tomorrow matching the bedtime. `>=` so that activating
     /// exactly at the bedtime minute fires now rather than ~24h later.
     public static func nextBedtime(

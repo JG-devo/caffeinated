@@ -195,9 +195,9 @@ struct CaffeineMenu: View {
     // MARK: - Notifications
 
     private var notifyRow: some View {
-        toggleRow("Notify on auto-off", systemImage: "bell", isOn: Binding(
-            get: { controller.notifyOnAutoOff },
-            set: { controller.setNotifyOnAutoOff($0) }
+        toggleRow("Notifications", systemImage: "bell", isOn: Binding(
+            get: { controller.notificationsEnabled },
+            set: { controller.setNotificationsEnabled($0) }
         ))
     }
 

@@ -29,7 +29,9 @@ final class CaffeineController {
     private(set) var bedtimeMinute: Int
     private(set) var launchAtLogin: Bool
     private(set) var keepDisplayAwake: Bool
-    private(set) var notifyOnAutoOff: Bool
+    /// Master notifications switch: gates both auto-off toasts and the on/off
+    /// toasts posted when keep-awake is toggled manually (e.g. clicking the icon).
+    private(set) var notificationsEnabled: Bool
     private(set) var batteryRule: BatteryRule
     private(set) var watchEnabled: Bool
     private(set) var watchedBundleID: String?
@@ -90,7 +92,7 @@ final class CaffeineController {
             bedtimeMinute = 0
         }
         keepDisplayAwake = defaults.bool(forKey: Keys.keepDisplayAwake)
-        notifyOnAutoOff = defaults.bool(forKey: Keys.notifyOnAutoOff)
+        notificationsEnabled = defaults.bool(forKey: Keys.notifyOnAutoOff)
         batteryRule = BatteryRule(rawValue: defaults.integer(forKey: Keys.batteryRule)) ?? .never
         watchEnabled = defaults.bool(forKey: Keys.watchEnabled)
         watchedBundleID = defaults.string(forKey: Keys.watchedBundleID)
@@ -138,7 +140,7 @@ final class CaffeineController {
             MainActor.assumeIsolated { self?.deactivate() }
         }
 
-        if notifyOnAutoOff { Notifier.requestAuthorization() }
+        if notificationsEnabled { Notifier.requestAuthorization() }
         if watchEnabled {
             reconcileWatch() // honour "while app running" at launch
             startWatchPolling()
@@ -148,10 +150,12 @@ final class CaffeineController {
     // MARK: - Master on/off
 
     func setActive(_ shouldBeActive: Bool) {
+        let wasActive = isActive
         let appRunning = watchedAppIsRunning()
+        var assertionRefused = false
         if shouldBeActive {
             watchManuallyPaused = false
-            activate()
+            assertionRefused = !activate()
             // A manual-on while the watched app is running behaves like a
             // watch-driven session, so quitting the app still switches it off.
             activatedByWatch = isActive && appRunning
@@ -160,23 +164,47 @@ final class CaffeineController {
             activatedByWatch = false
             deactivate()
         }
+        notifyManualToggle(wasActive: wasActive, assertionRefused: assertionRefused)
+    }
+
+    /// Toasts the result of a user-initiated toggle (icon click, header switch,
+    /// or hotkey). Gated on `notificationsEnabled`. The on/off decision is the pure
+    /// `CaffeineLogic.manualToggleToast` (unit-tested, and silent for a no-op or a
+    /// battery-vetoed manual-on — `autoOff` owns that toast). The one case the pure
+    /// helper can't see is IOKit flatly refusing the assertion: that leaves us off
+    /// with nothing posted, so surface it here rather than failing silently.
+    private func notifyManualToggle(wasActive: Bool, assertionRefused: Bool) {
+        guard notificationsEnabled else { return }
+        if assertionRefused {
+            Notifier.post(title: "Couldn't keep your Mac awake",
+                          body: "macOS declined the keep-awake request.")
+            return
+        }
+        if let toast = CaffeineLogic.manualToggleToast(wasActive: wasActive, isActive: isActive, autoOffDate: autoOffDate) {
+            Notifier.post(title: toast.title, body: toast.body)
+        }
     }
 
     func toggle() { setActive(!isActive) }
 
-    private func activate() {
-        guard !isActive else { return }
+    /// Returns whether the IOKit assertion was successfully held — `false` only
+    /// when IOKit refused outright (distinct from a battery rule vetoing it after,
+    /// which still counts as held). Lets `setActive` surface a silent IOKit failure.
+    @discardableResult
+    private func activate() -> Bool {
+        guard !isActive else { return true }
         keepAwake.start(keepDisplayAwake: keepDisplayAwake)
-        guard keepAwake.isHeld else { return } // IOKit refused — stay off
+        guard keepAwake.isHeld else { return false } // IOKit refused — stay off
         isActive = true
         evaluateBattery() // may immediately switch off (e.g. on battery)
-        guard isActive else { return } // vetoed: record no session, no count
+        guard isActive else { return true } // vetoed after being held; autoOff owns the toast
         sessionStart = Date()
         startBlinking()
         rescheduleAutoOff()
         rollActivationsDayIfNeeded()
         activationsToday += 1
         persistActivations()
+        return true
     }
 
     private func deactivate() {
@@ -200,7 +228,7 @@ final class CaffeineController {
         if watchedAppIsRunning() { watchManuallyPaused = true }
         activatedByWatch = false
         deactivate()
-        if notifyOnAutoOff {
+        if notificationsEnabled {
             Notifier.post(title: "Caffeinated switched off", body: reason)
         }
     }
@@ -365,8 +393,8 @@ final class CaffeineController {
 
     // MARK: - Notifications
 
-    func setNotifyOnAutoOff(_ enabled: Bool) {
-        notifyOnAutoOff = enabled
+    func setNotificationsEnabled(_ enabled: Bool) {
+        notificationsEnabled = enabled
         defaults.set(enabled, forKey: Keys.notifyOnAutoOff)
         if enabled { Notifier.requestAuthorization() }
     }

@@ -3,15 +3,16 @@
 Native macOS menu bar app that keeps the Mac awake via **IOKit power assertions**
 (no `caffeinate` subprocess). Features: timer, bedtime, battery rules, "keep awake
 while an app runs", recordable global hotkey, launch-at-login, notifications, and a
-stats history chart. SwiftUI `MenuBarExtra`, Swift 6.
+stats history chart. AppKit `NSStatusItem` + SwiftUI menu, Swift 6.
 
 ## Layout
 
 - `Sources/CaffeinatedKit/` — pure, dependency-free decision logic (no AppKit), unit tested.
-  `CaffeineLogic` (watch/battery/bedtime/stats decisions), `BatteryRule`, `DailyStat`.
-- `Sources/Caffeinated/` — the app. `CaffeineController` (`@MainActor @Observable`,
-  all state + wiring) plus engines: `KeepAwake` (IOKit), `PowerMonitor` (battery,
-  IOKit.ps), `AppWatcher` (NSWorkspace), `Notifier` (UserNotifications), and
+  `CaffeineLogic` (watch/battery/bedtime/stats/toggle-toast decisions), `BatteryRule`, `DailyStat`.
+- `Sources/Caffeinated/` — the app. `CaffeinatedApp`/`AppDelegate` (owns the
+  `NSStatusItem` + `NSPopover`, routes clicks), `CaffeineController` (`@MainActor
+  @Observable`, all state + wiring) plus engines: `KeepAwake` (IOKit), `PowerMonitor`
+  (battery, IOKit.ps), `AppWatcher` (NSWorkspace), `Notifier` (UserNotifications), and
   `CaffeineMenu` (the dropdown UI).
 - `Tests/CaffeinatedKitTests/` — XCTest over `CaffeineLogic`.
 - `Tests/e2e/run.sh` — drives real apps, asserts behaviour via `pmset`.
@@ -29,9 +30,13 @@ stats history chart. SwiftUI `MenuBarExtra`, Swift 6.
 - Swift 6 strict concurrency. The controller is `@MainActor`; `Timer`/C/notification
   callbacks hop back with `Task { @MainActor in … }`.
 - Keep decisions in `CaffeineLogic` (pure) so they're testable without the system.
-- `MenuBarExtra(...).menuBarExtraStyle(.window)` is required to render real controls
-  (switch, pickers, chart) instead of a plain system menu.
-- Bundle id `app.caffeinated`; settings persist in `UserDefaults`.
+- The menu bar item is a hand-managed `NSStatusItem` (not `MenuBarExtra`, which can't
+  tell left- from right-click). `AppDelegate.statusButtonClicked` branches on
+  `NSApp.currentEvent`: left-click → `controller.toggle()`; right/control-click →
+  the `NSPopover` hosting `CaffeineMenu` (which keeps the real controls — switches,
+  pickers, chart). The icon mirrors `isActive`/`blinkVisible` via `withObservationTracking`.
+- Bundle id `app.caffeinated`; settings persist in `UserDefaults` (the notifications
+  setting still uses the legacy `notifyOnAutoOff` key for back-compat).
 
 ## Debugging (commands used while building this)
 
